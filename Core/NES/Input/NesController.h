@@ -38,13 +38,14 @@ private:
 	uint8_t _stateBuffer = 0;
 	bool turboButtonPressed = false;
 
-	std::thread _inputPollingThread;
-	std::atomic<bool> _stopInputPolling{false};
-
 	std::mutex _inputMutex;
 
 	std::unordered_set<Buttons> _pressedInputs;
+	std::unordered_set<Buttons> _framePressedInputs;
 	std::unordered_set<Buttons> _frameReleasedInputs;
+
+	std::atomic<bool> _stopInputPolling = false;
+	std::thread _inputPollingThread;
 	
 protected:
 	void Serialize(Serializer& s) override
@@ -69,126 +70,139 @@ protected:
 	}
 
 void InternalSetStateFromInput() override
-{
-    std::unordered_set<Buttons> pressedInputs;
+	{
+		std::unordered_set<Buttons> pressedInputs;
 
-    {
-        std::lock_guard<std::mutex> lock(_inputMutex);
+		{
+			std::lock_guard<std::mutex> lock(_inputMutex);
 
-        pressedInputs = _pressedInputs;
+			pressedInputs = _pressedInputs;
 
-        // A release takes precedence over a subsequent press
-        // until this frame has consumed the release.
-        for(Buttons button : _frameReleasedInputs) {
-            pressedInputs.erase(button);
-        }
+			// Preserve presses that occurred between frames.
+			pressedInputs.insert(
+				_framePressedInputs.begin(),
+				_framePressedInputs.end());
 
-        // Reset release tracking for the next frame.
-        _frameReleasedInputs.clear();
-    }
+			// Releases take precedence over presses if the button
+			// is no longer physically held.
+			for(Buttons button : _frameReleasedInputs) {
+				if(!_pressedInputs.count(button)) {
+					pressedInputs.erase(button);
+				}
+			}
 
-    SetPressedState(Buttons::A, pressedInputs.count(Buttons::A) > 0);
-    SetPressedState(Buttons::B, pressedInputs.count(Buttons::B) > 0);
-    SetPressedState(Buttons::Start, pressedInputs.count(Buttons::Start) > 0);
-    SetPressedState(Buttons::Select, pressedInputs.count(Buttons::Select) > 0);
-    SetPressedState(Buttons::Up, pressedInputs.count(Buttons::Up) > 0);
-    SetPressedState(Buttons::Down, pressedInputs.count(Buttons::Down) > 0);
-    SetPressedState(Buttons::Left, pressedInputs.count(Buttons::Left) > 0);
-    SetPressedState(Buttons::Right, pressedInputs.count(Buttons::Right) > 0);
+			// Consume transitions for this frame.
+			_framePressedInputs.clear();
+			_frameReleasedInputs.clear();
+		}
 
-    SetPressedState(Buttons::TA, pressedInputs.count(Buttons::TA) > 0);
-    SetPressedState(Buttons::TB, pressedInputs.count(Buttons::TB) > 0);
+		SetPressedState(Buttons::A, pressedInputs.count(Buttons::A) > 0);
+		SetPressedState(Buttons::B, pressedInputs.count(Buttons::B) > 0);
+		SetPressedState(Buttons::Start, pressedInputs.count(Buttons::Start) > 0);
+		SetPressedState(Buttons::Select, pressedInputs.count(Buttons::Select) > 0);
+		SetPressedState(Buttons::Up, pressedInputs.count(Buttons::Up) > 0);
+		SetPressedState(Buttons::Down, pressedInputs.count(Buttons::Down) > 0);
+		SetPressedState(Buttons::Left, pressedInputs.count(Buttons::Left) > 0);
+		SetPressedState(Buttons::Right, pressedInputs.count(Buttons::Right) > 0);
 
-    SetPressedState(Buttons::Microphone, pressedInputs.count(Buttons::Microphone) > 0);
-}
+		SetPressedState(Buttons::TA, pressedInputs.count(Buttons::TA) > 0);
+		SetPressedState(Buttons::TB, pressedInputs.count(Buttons::TB) > 0);
+
+		SetPressedState(
+			Buttons::Microphone,
+			pressedInputs.count(Buttons::Microphone) > 0);
+	}
 
 
 	void StartInputPolling()
 {
-    _stopInputPolling = false;
+	_stopInputPolling = false;
 
-    _inputPollingThread = std::thread([this]() {
-        using namespace std::chrono;
+	_inputPollingThread = std::thread([this]() {
+		std::unordered_set<Buttons> previousInputs;
 
-        auto nextUpdate = steady_clock::now();
+		while(!_stopInputPolling.load(std::memory_order_relaxed)) {
+			std::unordered_set<Buttons> pressedInputs;
 
-        std::unordered_set<Buttons> previousInputs;
+			bool turboOn = IsTurboOn(_turboSpeed);
 
-        while(!_stopInputPolling) {
-            nextUpdate += milliseconds(1);
+			for(KeyMapping& keyMapping : _keyMappings) {
+				auto AddIfPressed = [&](Buttons button, bool pressed) {
+					if(pressed) {
+						pressedInputs.insert(button);
+					}
+				};
 
-            std::unordered_set<Buttons> pressedInputs;
+				AddIfPressed(Buttons::A, keyMapping.A);
+				AddIfPressed(Buttons::B, keyMapping.B);
+				AddIfPressed(Buttons::Start, keyMapping.Start);
+				AddIfPressed(Buttons::Select, keyMapping.Select);
+				AddIfPressed(Buttons::Up, keyMapping.Up);
+				AddIfPressed(Buttons::Down, keyMapping.Down);
+				AddIfPressed(Buttons::Left, keyMapping.Left);
+				AddIfPressed(Buttons::Right, keyMapping.Right);
 
-            bool turboOn = IsTurboOn(_turboSpeed);
+				if(turboOn) {
+					AddIfPressed(Buttons::A, keyMapping.TurboA);
+					AddIfPressed(Buttons::B, keyMapping.TurboB);
+					AddIfPressed(Buttons::TA, keyMapping.TurboA);
+					AddIfPressed(Buttons::TB, keyMapping.TurboB);
+				}
 
-            for(KeyMapping& keyMapping : _keyMappings) {
-                auto AddIfPressed = [&](Buttons button, bool pressed) {
-                    if(pressed) {
-                        pressedInputs.insert(button);
-                    }
-                };
+				if(_microphoneEnabled &&
+					(_emu->GetFrameCount() % 3) == 0) {
+					AddIfPressed(
+						Buttons::Microphone,
+						keyMapping.GenericKey1);
+				}
+			}
 
-                AddIfPressed(Buttons::A, keyMapping.A);
-                AddIfPressed(Buttons::B, keyMapping.B);
-                AddIfPressed(Buttons::Start, keyMapping.Start);
-                AddIfPressed(Buttons::Select, keyMapping.Select);
-                AddIfPressed(Buttons::Up, keyMapping.Up);
-                AddIfPressed(Buttons::Down, keyMapping.Down);
-                AddIfPressed(Buttons::Left, keyMapping.Left);
-                AddIfPressed(Buttons::Right, keyMapping.Right);
+			if(!_emu->GetSettings()->GetNesConfig().AllowInvalidInput) {
+				if(pressedInputs.count(Buttons::Up) &&
+					pressedInputs.count(Buttons::Down)) {
+					pressedInputs.erase(Buttons::Up);
+					pressedInputs.erase(Buttons::Down);
+				}
 
-                if(turboOn) {
-                    AddIfPressed(Buttons::A, keyMapping.TurboA);
-                    AddIfPressed(Buttons::B, keyMapping.TurboB);
-                    AddIfPressed(Buttons::TA, keyMapping.TurboA);
-                    AddIfPressed(Buttons::TB, keyMapping.TurboB);
-                }
-				if(_microphoneEnabled && (_emu->GetFrameCount() % 3) == 0) {
-                    AddIfPressed(Buttons::Microphone, keyMapping.GenericKey1);
-                }
-            }
+				if(pressedInputs.count(Buttons::Left) &&
+					pressedInputs.count(Buttons::Right)) {
+					pressedInputs.erase(Buttons::Left);
+					pressedInputs.erase(Buttons::Right);
+				}
+			}
 
-            if(!_emu->GetSettings()->GetNesConfig().AllowInvalidInput) {
-                if(pressedInputs.count(Buttons::Up) &&
-                   pressedInputs.count(Buttons::Down)) {
-                    pressedInputs.erase(Buttons::Up);
-                    pressedInputs.erase(Buttons::Down);
-                }
+			{
+				std::lock_guard<std::mutex> lock(_inputMutex);
 
-                if(pressedInputs.count(Buttons::Left) &&
-                   pressedInputs.count(Buttons::Right)) {
-                    pressedInputs.erase(Buttons::Left);
-                    pressedInputs.erase(Buttons::Right);
-                }
-            }
+				// Detect newly pressed buttons.
+				for(Buttons button : pressedInputs) {
+					if(!previousInputs.count(button)) {
+						_framePressedInputs.insert(button);
+					}
+				}
 
-            {
-                std::lock_guard<std::mutex> lock(_inputMutex);
+				// Detect released buttons.
+				for(Buttons button : previousInputs) {
+					if(!pressedInputs.count(button)) {
+						_frameReleasedInputs.insert(button);
+					}
+				}
 
-                // Record buttons that transitioned from pressed to released.
-                for(Buttons button : previousInputs) {
-                    if(!pressedInputs.count(button)) {
-                        _frameReleasedInputs.insert(button);
-                    }
-                }
-
-                _pressedInputs = pressedInputs;
-                previousInputs = std::move(pressedInputs);
-            }
-
-            std::this_thread::sleep_until(nextUpdate);
-        }
-    });
+				_pressedInputs = pressedInputs;
+				previousInputs = std::move(pressedInputs);
+			}
+		}
+	});
 }
 
-	void StopInputPolling()
-	{
-		_stopInputPolling = true;
+void StopInputPolling()
+{
+	_stopInputPolling.store(true, std::memory_order_relaxed);
 
-		if(_inputPollingThread.joinable()) {
-			_inputPollingThread.join();
-		}
+	if(_inputPollingThread.joinable()) {
+		_inputPollingThread.join();
 	}
+}
 
 	void RefreshStateBuffer() override
 	{
