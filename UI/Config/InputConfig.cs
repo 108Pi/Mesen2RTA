@@ -416,6 +416,9 @@ namespace Mesen.Config
 		WsController,
 		WsControllerVertical,
 		Pcv2Controller,
+
+		//NES controller with built-in debounce
+		DebouncedNesController,
 	}
 
 	public static class ControllerTypeExtensions
@@ -428,6 +431,7 @@ namespace Mesen.Config
 				case ControllerType.SnesBlueRetroController:
 				case ControllerType.SnesNttDataKeypad:
 				case ControllerType.NesController:
+				case ControllerType.DebouncedNesController:
 				case ControllerType.FamicomController:
 				case ControllerType.FamicomControllerP2:
 				case ControllerType.GameboyController:
@@ -457,6 +461,7 @@ namespace Mesen.Config
 				case ControllerType.SnesBlueRetroController:
 				case ControllerType.SnesNttDataKeypad:
 				case ControllerType.NesController:
+				case ControllerType.DebouncedNesController:
 				case ControllerType.FamicomController:
 				case ControllerType.FamicomControllerP2:
 				case ControllerType.GameboyController:
@@ -485,6 +490,7 @@ namespace Mesen.Config
 				case ControllerType.SnesBlueRetroController:
 				case ControllerType.SnesNttDataKeypad:
 				case ControllerType.NesController:
+				case ControllerType.DebouncedNesController:
 				case ControllerType.FamicomController:
 				case ControllerType.FamicomControllerP2:
 				case ControllerType.PowerPadSideA:
@@ -531,6 +537,7 @@ namespace Mesen.Config
 		{
 			switch(type) {
 				case ControllerType.NesController:
+				case ControllerType.DebouncedNesController:
 				case ControllerType.FamicomController:
 				case ControllerType.FamicomControllerP2:
 				case ControllerType.GameboyController:

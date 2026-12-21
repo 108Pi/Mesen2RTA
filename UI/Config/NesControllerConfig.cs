@@ -206,6 +206,7 @@ namespace Mesen.Config
 				case ControllerType.SnesRumbleController:
 				case ControllerType.SnesBlueRetroController:
 				case ControllerType.NesController:
+				case ControllerType.DebouncedNesController:
 				case ControllerType.FamicomController:
 				case ControllerType.FamicomControllerP2:
 					base.ClearKeys(type);

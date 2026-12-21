@@ -37,6 +37,7 @@ namespace Mesen.ViewModels
 		public Enum[] AvailableControllerTypesP1 => new Enum[] {
 			ControllerType.None,
 			ControllerType.NesController,
+			ControllerType.DebouncedNesController,
 			ControllerType.FamicomController,
 			ControllerType.NesZapper,
 			ControllerType.FourScore,
@@ -53,6 +54,7 @@ namespace Mesen.ViewModels
 		public Enum[] AvailableControllerTypesP2 => new Enum[] {
 			ControllerType.None,
 			ControllerType.NesController,
+			ControllerType.DebouncedNesController,
 			ControllerType.FamicomControllerP2,
 			ControllerType.NesZapper,
 			ControllerType.FourScore,
@@ -69,11 +71,13 @@ namespace Mesen.ViewModels
 		public Enum[] AvailableControllerTypesFourPlayer => new Enum[] {
 			ControllerType.None,
 			ControllerType.NesController,
+			ControllerType.DebouncedNesController,
 		};
 
 		public Enum[] AvailableControllerTypesTwoPlayer => new Enum[] {
 			ControllerType.None,
 			ControllerType.NesController,
+			ControllerType.DebouncedNesController,
 			ControllerType.Pachinko,
 			ControllerType.FcnsController,
 			ControllerType.SnesController,
