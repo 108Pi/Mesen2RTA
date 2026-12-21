@@ -6,47 +6,13 @@
 #include "Shared/InputHud.h"
 #include "Utilities/Serializer.h"
 
-#include <thread>
-#include <mutex>
-#include <atomic>
-#include <chrono>
-#include <unordered_set>
-
-
 class NesController : public BaseControlDevice
 {
-
-public:
-	enum Buttons
-	{
-		Up = 0,
-		Down,
-		Left,
-		Right,
-		Start,
-		Select,
-		B,
-		A,
-		Microphone,
-		TA,
-		TB
-	};
-
 private:
 	bool _microphoneEnabled = false;
 	uint32_t _turboSpeed = 0;
 	uint8_t _stateBuffer = 0;
 	bool turboButtonPressed = false;
-
-	std::mutex _inputMutex;
-
-	std::unordered_set<Buttons> _pressedInputs;
-	std::unordered_set<Buttons> _framePressedInputs;
-	std::unordered_set<Buttons> _frameReleasedInputs;
-
-	std::atomic<bool> _stopInputPolling = false;
-	std::thread _inputPollingThread;
-	
 protected:
 	void Serialize(Serializer& s) override
 	{
@@ -69,140 +35,44 @@ protected:
 		return keys;
 	}
 
-void InternalSetStateFromInput() override
+	void InternalSetStateFromInput() override
 	{
-		std::unordered_set<Buttons> pressedInputs;
+		bool turboOn = IsTurboOn(_turboSpeed);
 
-		{
-			std::lock_guard<std::mutex> lock(_inputMutex);
+		for(KeyMapping& keyMapping : _keyMappings) {
+			SetPressedState(Buttons::A, keyMapping.A);
+			SetPressedState(Buttons::B, keyMapping.B);
+			SetPressedState(Buttons::Start, keyMapping.Start);
+			SetPressedState(Buttons::Select, keyMapping.Select);
+			SetPressedState(Buttons::Up, keyMapping.Up);
+			SetPressedState(Buttons::Down, keyMapping.Down);
+			SetPressedState(Buttons::Left, keyMapping.Left);
+			SetPressedState(Buttons::Right, keyMapping.Right);
 
-			pressedInputs = _pressedInputs;
-
-			// Preserve presses that occurred between frames.
-			pressedInputs.insert(
-				_framePressedInputs.begin(),
-				_framePressedInputs.end());
-
-			// Releases take precedence over presses if the button
-			// is no longer physically held.
-			for(Buttons button : _frameReleasedInputs) {
-				if(!_pressedInputs.count(button)) {
-					pressedInputs.erase(button);
-				}
+			if(turboOn) {
+				SetPressedState(Buttons::A, keyMapping.TurboA);
+				SetPressedState(Buttons::B, keyMapping.TurboB);
+				SetPressedState(Buttons::TA, keyMapping.TurboA);
+				SetPressedState(Buttons::TB, keyMapping.TurboB);
 			}
 
-			// Consume transitions for this frame.
-			_framePressedInputs.clear();
-			_frameReleasedInputs.clear();
-		}
-
-		SetPressedState(Buttons::A, pressedInputs.count(Buttons::A) > 0);
-		SetPressedState(Buttons::B, pressedInputs.count(Buttons::B) > 0);
-		SetPressedState(Buttons::Start, pressedInputs.count(Buttons::Start) > 0);
-		SetPressedState(Buttons::Select, pressedInputs.count(Buttons::Select) > 0);
-		SetPressedState(Buttons::Up, pressedInputs.count(Buttons::Up) > 0);
-		SetPressedState(Buttons::Down, pressedInputs.count(Buttons::Down) > 0);
-		SetPressedState(Buttons::Left, pressedInputs.count(Buttons::Left) > 0);
-		SetPressedState(Buttons::Right, pressedInputs.count(Buttons::Right) > 0);
-
-		SetPressedState(Buttons::TA, pressedInputs.count(Buttons::TA) > 0);
-		SetPressedState(Buttons::TB, pressedInputs.count(Buttons::TB) > 0);
-
-		SetPressedState(
-			Buttons::Microphone,
-			pressedInputs.count(Buttons::Microphone) > 0);
-	}
-
-
-	void StartInputPolling()
-{
-	_stopInputPolling = false;
-
-	_inputPollingThread = std::thread([this]() {
-		std::unordered_set<Buttons> previousInputs;
-
-		while(!_stopInputPolling.load(std::memory_order_relaxed)) {
-			std::unordered_set<Buttons> pressedInputs;
-
-			bool turboOn = IsTurboOn(_turboSpeed);
-
-			for(KeyMapping& keyMapping : _keyMappings) {
-				auto AddIfPressed = [&](Buttons button, bool pressed) {
-					if(pressed) {
-						pressedInputs.insert(button);
-					}
-				};
-
-				AddIfPressed(Buttons::A, keyMapping.A);
-				AddIfPressed(Buttons::B, keyMapping.B);
-				AddIfPressed(Buttons::Start, keyMapping.Start);
-				AddIfPressed(Buttons::Select, keyMapping.Select);
-				AddIfPressed(Buttons::Up, keyMapping.Up);
-				AddIfPressed(Buttons::Down, keyMapping.Down);
-				AddIfPressed(Buttons::Left, keyMapping.Left);
-				AddIfPressed(Buttons::Right, keyMapping.Right);
-
-				if(turboOn) {
-					AddIfPressed(Buttons::A, keyMapping.TurboA);
-					AddIfPressed(Buttons::B, keyMapping.TurboB);
-					AddIfPressed(Buttons::TA, keyMapping.TurboA);
-					AddIfPressed(Buttons::TB, keyMapping.TurboB);
-				}
-
-				if(_microphoneEnabled &&
-					(_emu->GetFrameCount() % 3) == 0) {
-					AddIfPressed(
-						Buttons::Microphone,
-						keyMapping.GenericKey1);
-				}
+			if(_microphoneEnabled && (_emu->GetFrameCount() % 3) == 0) {
+				SetPressedState(Buttons::Microphone, keyMapping.GenericKey1);
 			}
 
 			if(!_emu->GetSettings()->GetNesConfig().AllowInvalidInput) {
-				if(pressedInputs.count(Buttons::Up) &&
-					pressedInputs.count(Buttons::Down)) {
-					pressedInputs.erase(Buttons::Up);
-					pressedInputs.erase(Buttons::Down);
+				//If both U+D or L+R are pressed at the same time, act as if neither is pressed
+				if(IsPressed(Buttons::Up) && IsPressed(Buttons::Down)) {
+					ClearBit(Buttons::Down);
+					ClearBit(Buttons::Up);
 				}
-
-				if(pressedInputs.count(Buttons::Left) &&
-					pressedInputs.count(Buttons::Right)) {
-					pressedInputs.erase(Buttons::Left);
-					pressedInputs.erase(Buttons::Right);
+				if(IsPressed(Buttons::Left) && IsPressed(Buttons::Right)) {
+					ClearBit(Buttons::Left);
+					ClearBit(Buttons::Right);
 				}
-			}
-
-			{
-				std::lock_guard<std::mutex> lock(_inputMutex);
-
-				// Detect newly pressed buttons.
-				for(Buttons button : pressedInputs) {
-					if(!previousInputs.count(button)) {
-						_framePressedInputs.insert(button);
-					}
-				}
-
-				// Detect released buttons.
-				for(Buttons button : previousInputs) {
-					if(!pressedInputs.count(button)) {
-						_frameReleasedInputs.insert(button);
-					}
-				}
-
-				_pressedInputs = pressedInputs;
-				previousInputs = std::move(pressedInputs);
 			}
 		}
-	});
-}
-
-void StopInputPolling()
-{
-	_stopInputPolling.store(true, std::memory_order_relaxed);
-
-	if(_inputPollingThread.joinable()) {
-		_inputPollingThread.join();
 	}
-}
 
 	void RefreshStateBuffer() override
 	{
@@ -210,17 +80,25 @@ void StopInputPolling()
 	}
 
 public:
+	enum Buttons
+	{
+		Up = 0,
+		Down,
+		Left,
+		Right,
+		Start,
+		Select,
+		B,
+		A,
+		Microphone,
+		TA,
+		TB
+	};
 
 	NesController(Emulator* emu, ControllerType type, uint8_t port, KeyMappingSet keyMappings) : BaseControlDevice(emu, type, port, keyMappings)
 	{
 		_turboSpeed = keyMappings.TurboSpeed;
 		_microphoneEnabled = port == 1 && type == ControllerType::FamicomControllerP2;
-		StartInputPolling();
-	}
-
-	~NesController()
-	{
-		StopInputPolling();
 	}
 
 	uint8_t ToByte()
