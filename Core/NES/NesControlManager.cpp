@@ -12,6 +12,7 @@
 #include "Shared/KeyManager.h"
 #include "Shared/SystemActionManager.h"
 #include "NES/Input/NesController.h"
+#include "NES/Input/DebouncedNesController.h"
 #include "SNES/Input/SnesController.h"
 #include "SNES/Input/SnesMouse.h"
 #include "SNES/Input/SnesNttDataKeypad.h"
@@ -75,6 +76,10 @@ shared_ptr<BaseControlDevice> NesControlManager::CreateControllerDevice(Controll
 		case ControllerType::FamicomController:
 		case ControllerType::FamicomControllerP2:
 			device.reset(new NesController(_emu, type, port, keys));
+			break;
+
+		case ControllerType::DebouncedNesController:
+			device.reset(new DebouncedNesController(_emu, type, port, keys));
 			break;
 
 		case ControllerType::NesZapper: {

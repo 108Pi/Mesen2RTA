@@ -245,7 +245,10 @@ enum class ControllerType
 	//WS
 	WsController,
 	WsControllerVertical,
-	Pcv2Controller
+	Pcv2Controller,
+
+	//NES controller with built-in debounce
+	DebouncedNesController
 };
 
 struct KeyMapping

@@ -8,6 +8,7 @@
 #include "SNES/Input/SnesMouse.h"
 #include "SNES/Input/SnesNttDataKeypad.h"
 #include "NES/Input/NesController.h"
+#include "NES/Input/DebouncedNesController.h"
 #include "NES/Input/SuborMouse.h"
 #include "NES/Input/PachinkoController.h"
 #include "NES/Input/FcnsController.h"
@@ -84,6 +85,10 @@ public:
 				case ControllerType::FamicomController:
 				case ControllerType::FamicomControllerP2:
 					_ports[i].reset(new NesController(emu, controllers[i].Type, 0, controllers[i].Keys));
+					break;
+
+				case ControllerType::DebouncedNesController:
+					_ports[i].reset(new DebouncedNesController(emu, controllers[i].Type, 0, controllers[i].Keys));
 					break;
 
 				case ControllerType::SuborMouse:

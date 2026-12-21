@@ -2000,6 +2000,7 @@ E
 			<Value ID="AsciiTurboFileTwinStf">Turbo File Twin (STF mode)</Value>
 
 			<Value ID="NesController">NES Controller</Value>
+			<Value ID="DebouncedNesController">Debounced NES Controller</Value>
 			<Value ID="FamicomController">Famicom Controller</Value>
 			<Value ID="FamicomControllerP2">Famicom Controller</Value>
 			<Value ID="NesZapper">Zapper (NES)</Value>

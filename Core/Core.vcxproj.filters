@@ -889,6 +889,9 @@
     <ClInclude Include="NES\Input\NesController.h">
       <Filter>NES\Input</Filter>
     </ClInclude>
+    <ClInclude Include="NES\Input\DebouncedNesController.h">
+      <Filter>NES\Input</Filter>
+    </ClInclude>
     <ClInclude Include="NES\Input\OekaKidsTablet.h">
       <Filter>NES\Input</Filter>
     </ClInclude>
